@@ -208,3 +208,155 @@ ORDER BY qtd DESC;
 SELECT * FROM Aluguel 
 WHERE dataHoraRetirada BETWEEN '2024-12-25 00:00:00' AND '2024-12-31 23:59:59' 
 ORDER BY dataHoraRetirada ASC;
+
+INSERT INTO Aluguel (
+    idCliente,
+    idFuncionario,
+    dataHoraRetirada,
+    dataHoraDevolucao,
+    valorAPagar,
+    valorPago,
+    pago,
+    formaPagamento,
+    qtVezes
+)
+VALUES (
+    14,
+    2,
+    '2024-11-18 15:30:00',
+    NULL,
+    3.00,
+    NULL,
+    0,
+    NULL,
+    NULL
+);
+
+SET @id_aluguel_novembro = LAST_INSERT_ID();
+
+INSERT INTO AluguelEquipamento (
+    idEquipamento,
+    idAluguel,
+    valorItem,
+    valorUnitario,
+    qtd
+)
+VALUES (
+    4,
+    @id_aluguel_novembro,
+    3.00,
+    3.00,
+    1
+);
+
+UPDATE Equipamento
+SET qtd = qtd - 1
+WHERE idEquipamento = 4;
+
+SELECT
+    f.nomeFuncionario,
+    f.cpf,
+    DATE(a.dataHoraRetirada) AS dataAluguel,
+    e.nomeEquipamento
+FROM Funcionario f
+LEFT JOIN Aluguel a
+    ON a.idFuncionario = f.idFuncionario
+LEFT JOIN AluguelEquipamento ae
+    ON ae.idAluguel = a.idAluguel
+LEFT JOIN Equipamento e
+    ON e.idEquipamento = ae.idEquipamento
+ORDER BY f.nomeFuncionario ASC, a.dataHoraRetirada ASC;
+
+SELECT
+    c.nomeCliente,
+    c.cpf,
+    a.dataHoraRetirada AS dataNaPraia,
+    f.nomeFuncionario AS atendente
+FROM Aluguel a
+INNER JOIN Cliente c
+    ON c.idCliente = a.idCliente
+INNER JOIN Funcionario f
+    ON f.idFuncionario = a.idFuncionario
+WHERE a.dataHoraRetirada BETWEEN '2024-12-01 00:00:00' AND '2024-12-31 23:59:59'
+ORDER BY a.dataHoraRetirada DESC;
+
+SELECT
+    e.nomeEquipamento,
+    COALESCE(SUM(ae.qtd), 0) AS totalAlugado
+FROM Equipamento e
+LEFT JOIN AluguelEquipamento ae
+    ON ae.idEquipamento = e.idEquipamento
+GROUP BY e.idEquipamento, e.nomeEquipamento
+ORDER BY totalAlugado DESC, e.nomeEquipamento ASC;
+
+SELECT
+    SUM(ae.valorItem) AS arrecadacaoBruta
+FROM Aluguel a
+INNER JOIN AluguelEquipamento ae
+    ON ae.idAluguel = a.idAluguel
+WHERE a.dataHoraRetirada BETWEEN '2024-12-25 00:00:00' AND '2024-12-31 23:59:59';
+
+UPDATE Equipamento
+SET valorHora = ROUND(valorHora * 1.10, 2)
+WHERE valorHora IS NOT NULL;
+
+SELECT nomeEquipamento, valorHora
+FROM Equipamento
+ORDER BY nomeEquipamento ASC;
+
+SELECT
+    CASE
+        WHEN a.pago = 0 OR a.pago IS NULL THEN 'EM ABERTO'
+        ELSE a.formaPagamento
+    END AS formaPagamento,
+    COUNT(DISTINCT a.idCliente) AS quantidadeClientes
+FROM Aluguel a
+GROUP BY
+    CASE
+        WHEN a.pago = 0 OR a.pago IS NULL THEN 'EM ABERTO'
+        ELSE a.formaPagamento
+    END
+ORDER BY quantidadeClientes DESC, formaPagamento ASC;
+
+SELECT
+    DATE(a.dataHoraRetirada) AS dia,
+    SUM(ae.valorItem) AS faturamentoDia
+FROM Aluguel a
+INNER JOIN AluguelEquipamento ae
+    ON ae.idAluguel = a.idAluguel
+WHERE a.dataHoraRetirada BETWEEN '2024-12-01 00:00:00' AND '2024-12-31 23:59:59'
+GROUP BY DATE(a.dataHoraRetirada)
+ORDER BY dia ASC;
+
+-- Restaurar o estoque do equipamento usado no item 1
+UPDATE Equipamento
+SET qtd = qtd + 1
+WHERE idEquipamento = 4;
+
+-- Excluir primeiro a tabela filha
+DELETE FROM AluguelEquipamento
+WHERE idAluguel = @id_aluguel_novembro;
+
+-- Depois excluir da tabela pai
+DELETE FROM Aluguel
+WHERE idAluguel = @id_aluguel_novembro;
+
+SELECT
+    e.nomeEquipamento,
+    COALESCE(SUM(
+        CASE
+            WHEN a.dataHoraRetirada BETWEEN '2024-12-01 00:00:00' AND '2024-12-31 23:59:59'
+            THEN ae.qtd
+            ELSE 0
+        END
+    ), 0) AS totalUnidadesAlugadas
+FROM Equipamento e
+LEFT JOIN AluguelEquipamento ae
+    ON ae.idEquipamento = e.idEquipamento
+LEFT JOIN Aluguel a
+    ON a.idAluguel = ae.idAluguel
+GROUP BY e.idEquipamento, e.nomeEquipamento
+HAVING totalUnidadesAlugadas < 5
+ORDER BY totalUnidadesAlugadas ASC, e.nomeEquipamento ASC;
+
+
